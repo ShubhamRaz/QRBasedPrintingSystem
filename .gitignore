@@ -213,3 +213,4 @@ __marimo__/
 # Ignore the SQLite database file
 jobs.db
 jobs.db.bak
+docs/

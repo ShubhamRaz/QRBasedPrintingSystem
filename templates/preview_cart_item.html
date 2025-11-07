@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Preview - {{ item.filename }}</title>
+    <style>
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', Arial, sans-serif;
+            background: #2c3e50;
+            color: white;
+        }
+        .header {
+            background: #34495e;
+            padding: 15px 20px;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .filename {
+            font-size: 1.2em;
+            font-weight: bold;
+        }
+        .info {
+            display: flex;
+            gap: 20px;
+            font-size: 0.9em;
+        }
+        .close-btn {
+            background: #e74c3c;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        .close-btn:hover {
+            background: #c0392b;
+        }
+        .preview-container {
+            padding: 20px;
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+        .page-container {
+            background: white;
+            margin-bottom: 20px;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+        }
+        .page-label {
+            background: #3498db;
+            color: white;
+            padding: 10px 15px;
+            font-weight: bold;
+        }
+        .page-content {
+            background: white;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 400px;
+        }
+        .page-content iframe {
+            width: 100%;
+            height: 800px;
+            border: none;
+        }
+        .page-content img {
+            max-width: 100%;
+            height: auto;
+            display: block;
+        }
+        .info-box {
+            text-align: center;
+            padding: 60px 20px;
+            color: white;
+        }
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: white;
+            font-size: 1.2em;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div>
+            <div class="filename">📄 {{ item.filename }}</div>
+            <div class="info">
+                <span>📊 {{ item.num_pages }} page(s)</span>
+                <span>💾 {{ "%.2f"|format(item.file_size / 1024 / 1024) }} MB</span>
+                <span>🎨 {{ 'Color' if item.color_mode == 'color' else 'B&W' }}</span>
+                <span>📋 {{ item.copies }} {{ 'copy' if item.copies == 1 else 'copies' }}</span>
+            </div>
+        </div>
+        <button class="close-btn" onclick="window.close()">✖ Close</button>
+    </div>
+    
+    <div class="preview-container">
+        {% if ext == 'pdf' %}
+            <!-- Show all pages for PDF -->
+            <div class="loading" id="loading">Loading all pages...</div>
+            <div id="pagesContainer"></div>
+            
+            <script>
+                // Generate iframes for all pages
+                const numPages = {{ item.num_pages }};
+                const tempToken = "{{ item.temp_token }}";
+                const container = document.getElementById('pagesContainer');
+                const loading = document.getElementById('loading');
+                
+                // Create page containers for each page
+                for (let i = 1; i <= numPages; i++) {
+                    const pageDiv = document.createElement('div');
+                    pageDiv.className = 'page-container';
+                    
+                    const label = document.createElement('div');
+                    label.className = 'page-label';
+                    label.textContent = `Page ${i} of ${numPages}`;
+                    
+                    const content = document.createElement('div');
+                    content.className = 'page-content';
+                    
+                    const iframe = document.createElement('iframe');
+                    iframe.src = `/serve_cart_file/${tempToken}#page=${i}`;
+                    iframe.onload = function() {
+                        if (i === numPages) {
+                            loading.style.display = 'none';
+                        }
+                    };
+                    
+                    content.appendChild(iframe);
+                    pageDiv.appendChild(label);
+                    pageDiv.appendChild(content);
+                    container.appendChild(pageDiv);
+                }
+            </script>
+        {% elif ext in ['jpg', 'jpeg', 'png', 'gif', 'bmp'] %}
+            <!-- Show image -->
+            <div class="page-container">
+                <div class="page-label">Image Preview</div>
+                <div class="page-content">
+                    <img src="{{ url_for('serve_cart_file', temp_token=item.temp_token) }}" alt="{{ item.filename }}">
+                </div>
+            </div>
+        {% else %}
+            <!-- Show file info -->
+            <div class="info-box">
+                <h2>📎 {{ item.filename }}</h2>
+                <p>Preview not available for this file type.</p>
+                <p><strong>File Type:</strong> {{ ext.upper() }}</p>
+                <p><strong>Size:</strong> {{ "%.2f"|format(item.file_size / 1024 / 1024) }} MB</p>
+                <p><strong>Pages:</strong> {{ item.num_pages }}</p>
+            </div>
+        {% endif %}
+    </div>
+</body>
+</html>

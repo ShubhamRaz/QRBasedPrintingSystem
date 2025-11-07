@@ -17,9 +17,10 @@
       font-family: 'Segoe UI', Arial, sans-serif;
       background: var(--bg-gradient);
       color: #0b1a2b;
+      min-height: 100vh;
     }
     .wrap {
-      max-width: 720px;
+      max-width: 800px;
       margin: 40px auto;
       padding: 16px;
     }
@@ -41,9 +42,21 @@
       color: var(--accent);
       text-decoration: none;
       font-weight: 500;
+      position: relative;
     }
     .links a:hover {
       text-decoration: underline;
+    }
+    .cart-badge {
+      display: inline-block;
+      background: #dc3545;
+      color: white;
+      font-size: 0.7em;
+      font-weight: bold;
+      padding: 2px 6px;
+      border-radius: 10px;
+      margin-left: 4px;
+      vertical-align: super;
     }
     .card {
       background: var(--card-bg);
@@ -57,23 +70,38 @@
       to { opacity: 1; transform: translateY(0);}
     }
     h1 {
-      font-size: 1.5rem;
+      font-size: 1.8rem;
       margin-bottom: 8px;
+    }
+    h2 {
+      font-size: 1.2rem;
+      margin: 20px 0 10px;
+      color: var(--accent);
     }
     p.lead {
       margin: 0 0 20px;
       color: var(--muted);
       font-size: 0.95rem;
     }
+    .form-group {
+      margin-bottom: 16px;
+    }
+    label {
+      display: block;
+      margin-bottom: 6px;
+      font-weight: 500;
+      font-size: 0.9rem;
+    }
     .btn {
       background: var(--accent);
       color: #fff;
-      padding: 10px 16px;
+      padding: 12px 20px;
       border-radius: 6px;
       border: none;
       font-weight: 600;
       cursor: pointer;
       transition: background 0.2s;
+      font-size: 1rem;
     }
     .btn:hover {
       background: var(--accent-hover);
@@ -86,9 +114,38 @@
       font-size: 0.9rem;
       background: #f9fafb;
     }
+    input[type=number], input[type=text], select {
+      width: 100%;
+      padding: 10px;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+      font-size: 0.9rem;
+      background: #f9fafb;
+      box-sizing: border-box;
+    }
+    .checkbox-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .checkbox-group input[type=checkbox] {
+      width: auto;
+    }
+    .print-settings {
+      background: #f9fafb;
+      padding: 16px;
+      border-radius: 8px;
+      border: 1px solid #e5e7eb;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+    }
     .note {
       font-size: 0.85rem;
       color: var(--muted);
+      margin-top: 6px;
     }
     .flash {
       padding: 10px;
@@ -118,6 +175,7 @@
       <div class="links">
         {% if session.user %}
           <span>Hi, <strong>{{ session.user }}</strong></span>
+          <a href="{{ url_for('cart') }}">🛒 Cart{% if cart_count > 0 %}<span class="cart-badge">{{ cart_count }}</span>{% endif %}</a>
           <a href="{{ url_for('myjobs') }}">My Jobs</a>
           {% if session.get('is_admin') %}
             <a href="{{ url_for('admin') }}">Admin</a>
@@ -133,8 +191,8 @@
     </div>
 
     <div class="card">
-      <h1>Upload Document</h1>
-      <p class="lead">Upload a PDF or image from your phone or PC. After payment you'll receive a QR to print.</p>
+      <h1>Upload Documents</h1>
+      <p class="lead">Upload PDFs, images, or documents. Configure print settings, pay, and receive a QR to print at the station.</p>
 
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
@@ -146,17 +204,64 @@
 
       {% if not session.user %}
         <p class="note">You must <a href="{{ url_for('user_login') }}">log in</a> to upload and track your jobs.</p>
-      {% endif %}
+      {% else %}
 
-      <form method="post" enctype="multipart/form-data" style="display:flex;flex-direction:column;gap:12px">
-        <input type="file" name="file" accept=".pdf,image/*" required {{ 'disabled' if not session.user }}>
+      <form method="post" enctype="multipart/form-data" style="display:flex;flex-direction:column;gap:16px">
+        <div class="form-group">
+          <label>Select Files to Add to Cart</label>
+          <input type="file" name="files" id="fileInput" accept=".pdf,.png,.jpg,.jpeg,.gif,.bmp,.doc,.docx,.txt,.xls,.xlsx,.ppt,.pptx" multiple required>
+          <p class="note">Accepted: PDF, images, Word, Excel, PowerPoint, text files. Max file: {{ max_file_mb }} MB each.</p>
+          <p class="note" style="color: #28a745; font-weight: 600;">📝 Add files one by one or multiple at once! You can modify settings for each document in the cart.</p>
+          
+          <!-- Selected files display -->
+          <div id="selectedFiles" style="display: none; margin-top: 15px; padding: 15px; background: #e8f4f8; border: 2px solid #b3d9e6; border-radius: 8px;">
+            <strong style="color: #0066cc;">📎 Selected Files:</strong>
+            <ul id="fileList" style="margin: 10px 0 0 20px; padding: 0; list-style: disc;"></ul>
+          </div>
+        </div>
+
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-          <button class="btn" type="submit" {{ 'disabled' if not session.user }}>Upload & Get QR</button>
-          <span class="note">Max file: {{ max_file_mb }} MB</span>
+          <button class="btn" type="submit" style="font-size: 1.1em;">🛒 Add to Cart</button>
+          <span class="note">Files will be added to your cart where you can review and modify settings before checkout.</span>
         </div>
       </form>
 
-      <p class="note" style="margin-top:10px">Accepted types: PDF, PNG, JPG. Files are stored temporarily and deleted after printing/expiry.</p>
+      <script>
+        // Display selected files
+        document.getElementById('fileInput').addEventListener('change', function(e) {
+          const files = e.target.files;
+          const fileListDiv = document.getElementById('selectedFiles');
+          const fileList = document.getElementById('fileList');
+          
+          if (files.length > 0) {
+            fileListDiv.style.display = 'block';
+            fileList.innerHTML = '';
+            
+            for (let i = 0; i < files.length; i++) {
+              const file = files[i];
+              const li = document.createElement('li');
+              const fileSize = (file.size / 1024).toFixed(2);
+              li.textContent = `${file.name} (${fileSize} KB)`;
+              li.style.color = '#333';
+              li.style.marginBottom = '5px';
+              fileList.appendChild(li);
+            }
+          } else {
+            fileListDiv.style.display = 'none';
+          }
+        });
+      </script>
+
+      {% if cart_count > 0 %}
+        <div style="margin-top: 20px; padding: 15px; background: #d4edda; border: 2px solid #c3e6cb; border-radius: 8px; text-align: center;">
+          <p style="margin: 0; font-size: 1.1em; color: #155724;">
+            🛒 You have <strong>{{ cart_count }}</strong> document(s) in your cart. 
+            <a href="{{ url_for('cart') }}" style="color: #155724; font-weight: bold; text-decoration: underline;">View Cart</a>
+          </p>
+        </div>
+      {% endif %}
+
+      {% endif %}
     </div>
 
     <p style="text-align:center;color:var(--muted);font-size:0.8rem;margin-top:12px">

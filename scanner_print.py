@@ -65,8 +65,9 @@ last_seen_time = 0
 # It assumes the Flask server is running and accessible at the specified FLASK_BASE URL.
 def fetch_job_and_print(token):
     """
-    Simulate printing: fetch file path from Flask server, copy the file to ./printed/,
-    then call the Flask endpoint to mark the job printed.
+    Simulate printing: fetch file path and print settings from Flask server,
+    copy the file(s) to ./printed/, then call the Flask endpoint to mark the job printed.
+    Handles both single files and batch jobs with multiple files.
     Returns True on success, False on failure.
     """
     try:
@@ -80,24 +81,69 @@ def fetch_job_and_print(token):
         return False
 
     data = r.json()
-    filepath = data.get("filepath")
-    if not filepath:
-        print("[ERROR] No filepath returned by server")
-        return False
+    is_batch = data.get("is_batch", False)
+    
+    # Handle batch jobs with multiple files
+    if is_batch:
+        filepaths = data.get("filepaths", [])
+        if not filepaths:
+            print("[ERROR] No filepaths returned by server for batch job")
+            return False
+        
+        print(f"[INFO] Batch job detected: {len(filepaths)} files to print")
+        
+        # Process each file in the batch
+        all_success = True
+        for idx, filepath in enumerate(filepaths, 1):
+            print(f"[INFO] Processing file {idx}/{len(filepaths)}: {os.path.basename(filepath)}")
+            
+            # Simulate printing by copying file to printed/ folder
+            try:
+                import shutil, os
+                printed_dir = os.path.join(os.path.dirname(filepath), "..", "printed")
+                # Normalize and ensure absolute path
+                printed_dir = os.path.abspath(printed_dir)
+                os.makedirs(printed_dir, exist_ok=True)
+                dst = os.path.join(printed_dir, os.path.basename(filepath))
+                shutil.copy2(filepath, dst)
+                print(f"[OK] Simulated print: copied to {dst}")
+            except Exception as e:
+                print(f"[ERROR] Failed to simulate print (copy) for file {idx}:", e)
+                all_success = False
+        
+        if not all_success:
+            print("[WARN] Some files in batch failed to print")
+            return False
+            
+    else:
+        # Handle single file job
+        filepath = data.get("filepath")
+        if not filepath:
+            print("[ERROR] No filepath returned by server")
+            return False
 
-    # Simulate printing by copying file to printed/ folder
-    try:
-        import shutil, os
-        printed_dir = os.path.join(os.path.dirname(filepath), "..", "printed")
-        # Normalize and ensure absolute path
-        printed_dir = os.path.abspath(printed_dir)
-        os.makedirs(printed_dir, exist_ok=True)
-        dst = os.path.join(printed_dir, os.path.basename(filepath))
-        shutil.copy2(filepath, dst)
-        print("[OK] Simulated print: copied to", dst)
-    except Exception as e:
-        print("[ERROR] Failed to simulate print (copy):", e)
-        return False
+        # Get print settings
+        color_mode = data.get("color_mode", "bw")
+        double_sided = data.get("double_sided", False)
+        copies = data.get("copies", 1)
+        page_range = data.get("page_range", "all")
+
+        print(f"[INFO] Print settings: {color_mode}, {'double-sided' if double_sided else 'single-sided'}, {copies} copies, pages: {page_range}")
+
+        # Simulate printing by copying file to printed/ folder
+        try:
+            import shutil, os
+            printed_dir = os.path.join(os.path.dirname(filepath), "..", "printed")
+            # Normalize and ensure absolute path
+            printed_dir = os.path.abspath(printed_dir)
+            os.makedirs(printed_dir, exist_ok=True)
+            dst = os.path.join(printed_dir, os.path.basename(filepath))
+            shutil.copy2(filepath, dst)
+            print("[OK] Simulated print: copied to", dst)
+            print(f"[INFO] Would print {copies} copies in {color_mode} mode")
+        except Exception as e:
+            print("[ERROR] Failed to simulate print (copy):", e)
+            return False
 
     # Notify the server that the job was printed
     try:
@@ -108,7 +154,7 @@ def fetch_job_and_print(token):
             print("[WARN] Server mark_printed returned:", resp.status_code, resp.text)
         return True
     except Exception as e:
-        print("[WARN] Mark printed request failed, but file was copied:", e)
+        print("[WARN] Mark printed request failed, but file(s) copied:", e)
         return True
 
 def scan_loop():

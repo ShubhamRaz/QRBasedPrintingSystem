@@ -6,131 +6,348 @@
   <title>My Jobs - SmartQRPrint</title>
   <style>
     body {
-      font-family: Arial, Helvetica, sans-serif;
-      background: #f5f7fa;
-      margin: 20px;
+      font-family: 'Segoe UI', Arial, sans-serif;
+      background: linear-gradient(135deg, #dbeafe, #f5f7fa);
+      margin: 0;
+      padding: 20px;
       color: #0b1a2b;
+    }
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
     }
     .top {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 14px;
+      background: #ffffffcc;
+      backdrop-filter: blur(8px);
+      padding: 16px 20px;
+      border-radius: 10px;
+      margin-bottom: 20px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.05);
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 12px;
     }
     h2 {
       margin: 0;
-      font-size: 1.4rem;
+      font-size: 1.6rem;
+      color: #3b82f6;
     }
     .top-actions {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 10px;
       align-items: center;
       font-size: 0.9rem;
     }
     .btn-link {
       display: inline-block;
-      padding: 6px 12px;
+      padding: 8px 14px;
       background: #3b82f6;
       color: #fff;
       text-decoration: none;
       border-radius: 6px;
-      font-weight: 500;
+      position: relative;
+    }
+    .cart-badge {
+      position: relative;
+      top: -2px;
+      background: #ef4444;
+      color: white;
+      border-radius: 10px;
+      padding: 2px 6px;
+      font-size: 0.75rem;
+      font-weight: bold;
+      margin-left: 4px;
+      font-weight: 600;
       transition: background-color 0.2s;
     }
     .btn-link:hover {
       background: #2563eb;
     }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      background: #fff;
+    .flash {
+      padding: 12px;
       border-radius: 8px;
-      overflow: hidden;
-      box-shadow: 0 4px 15px rgba(0,0,0,0.05);
-    }
-    th, td {
-      padding: 10px 12px;
-      border-bottom: 1px solid #eee;
-      text-align: left;
+      margin-bottom: 16px;
       font-size: 0.95rem;
     }
-    th {
-      background: #f0f2f5;
+    .flash.error {
+      background: #ffecec;
+      color: #d8000c;
+    }
+    .flash.success {
+      background: #d1fae5;
+      color: #065f46;
+    }
+    .flash.info {
+      background: #dbeafe;
+      color: #1e40af;
+    }
+    .jobs-grid {
+      display: grid;
+      gap: 16px;
+    }
+    .job-card {
+      background: #fff;
+      border-radius: 10px;
+      padding: 20px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .job-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(0,0,0,0.12);
+    }
+    .job-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: start;
+      margin-bottom: 12px;
+    }
+    .job-filename {
+      font-size: 1.1rem;
       font-weight: 600;
+      color: #0b1a2b;
+      word-break: break-word;
     }
-    tr:last-child td {
-      border-bottom: none;
+    .job-status {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
     }
-    .ok {
-      color: #16a34a;
+    .badge {
+      padding: 4px 10px;
+      border-radius: 12px;
+      font-size: 0.75rem;
       font-weight: 600;
+      white-space: nowrap;
     }
-    .no {
-      color: #dc2626;
-      font-weight: 600;
+    .badge.paid {
+      background: #d1fae5;
+      color: #065f46;
     }
-    .btn-qr {
-      display: inline-block;
-      padding: 6px 12px;
-      background: #3b82f6;
-      color: #fff;
-      text-decoration: none;
+    .badge.pending {
+      background: #fef3c7;
+      color: #92400e;
+    }
+    .badge.printed {
+      background: #dbeafe;
+      color: #1e40af;
+    }
+    .badge.not-printed {
+      background: #f3f4f6;
+      color: #4b5563;
+    }
+    .job-details {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 10px;
+      margin: 12px 0;
+      padding: 12px;
+      background: #f9fafb;
       border-radius: 6px;
       font-size: 0.85rem;
-      font-weight: 500;
     }
-    .btn-qr:hover {
+    .job-detail-item {
+      display: flex;
+      flex-direction: column;
+    }
+    .job-detail-label {
+      color: #6b7380;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .job-detail-value {
+      font-weight: 600;
+      color: #0b1a2b;
+      margin-top: 2px;
+    }
+    .job-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+    .btn {
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      text-decoration: none;
+      display: inline-block;
+      transition: all 0.2s;
+      border: none;
+      cursor: pointer;
+    }
+    .btn-primary {
+      background: #3b82f6;
+      color: #fff;
+    }
+    .btn-primary:hover {
       background: #2563eb;
+    }
+    .btn-secondary {
+      background: #6b7380;
+      color: #fff;
+    }
+    .btn-secondary:hover {
+      background: #4b5563;
+    }
+    .btn-danger {
+      background: #dc2626;
+      color: #fff;
+    }
+    .btn-danger:hover {
+      background: #b91c1c;
+    }
+    .btn-success {
+      background: #16a34a;
+      color: #fff;
+    }
+    .btn-success:hover {
+      background: #15803d;
+    }
+    .empty-state {
+      text-align: center;
+      padding: 60px 20px;
+      background: #fff;
+      border-radius: 10px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+    }
+    .empty-state h3 {
+      color: #6b7380;
+      margin-bottom: 12px;
+    }
+    @media (max-width: 600px) {
+      .job-header {
+        flex-direction: column;
+        gap: 10px;
+      }
+      .job-details {
+        grid-template-columns: 1fr;
+      }
     }
   </style>
 </head>
 <body>
-  <div class="top">
-    <h2>My Jobs</h2>
-    <div class="top-actions">
-      <span>Logged in as <strong>{{ session.user }}</strong></span>
-      <a href="{{ url_for('index') }}" class="btn-link">🏠 Home</a>
-      <a href="{{ url_for('index') }}" class="btn-link">⬆ Upload</a>
-      <a href="{{ url_for('logout') }}" class="btn-link">🚪 Logout</a>
+  <div class="container">
+    <div class="top">
+      <h2>📋 My Print Jobs</h2>
+      <div class="top-actions">
+        <span>Hi, <strong>{{ session.user }}</strong></span>
+        <a href="{{ url_for('index') }}" class="btn-link">🏠 Home</a>
+        <a href="{{ url_for('cart') }}" class="btn-link">🛒 Cart{% if cart_count > 0 %}<span class="cart-badge">{{ cart_count }}</span>{% endif %}</a>
+        <a href="{{ url_for('index') }}" class="btn-link">⬆ Upload New</a>
+        <a href="{{ url_for('logout') }}" class="btn-link">Logout</a>
+      </div>
     </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for cat,msg in messages %}
+          <div class="flash {{ cat }}">{{ msg }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+    {% if jobs %}
+      <div class="jobs-grid">
+        {% for job in jobs %}
+        <div class="job-card">
+          <div class="job-header">
+            <div class="job-filename">📄 {{ job.filename }}</div>
+            <div class="job-status">
+              {% if job.paid %}
+                <span class="badge paid">✓ Paid</span>
+              {% else %}
+                <span class="badge pending">Pending Payment</span>
+              {% endif %}
+              {% if job.printed %}
+                <span class="badge printed">✓ Printed</span>
+              {% else %}
+                <span class="badge not-printed">Not Printed</span>
+              {% endif %}
+            </div>
+          </div>
+
+          <div class="job-details">
+            <div class="job-detail-item">
+              <span class="job-detail-label">Pages</span>
+              <span class="job-detail-value">{{ job.num_pages }}</span>
+            </div>
+            <div class="job-detail-item">
+              <span class="job-detail-label">Color</span>
+              <span class="job-detail-value">{{ 'Color' if job.color_mode == 'color' else 'B&W' }}</span>
+            </div>
+            <div class="job-detail-item">
+              <span class="job-detail-label">Copies</span>
+              <span class="job-detail-value">{{ job.copies }}</span>
+            </div>
+            <div class="job-detail-item">
+              <span class="job-detail-label">Double-Sided</span>
+              <span class="job-detail-value">{{ 'Yes' if job.double_sided else 'No' }}</span>
+            </div>
+            <div class="job-detail-item">
+              <span class="job-detail-label">Page Range</span>
+              <span class="job-detail-value">{{ job.page_range }}</span>
+            </div>
+            <div class="job-detail-item">
+              <span class="job-detail-label">Amount</span>
+              <span class="job-detail-value">₹{{ "%.2f"|format(job.amount) }}</span>
+            </div>
+            <div class="job-detail-item">
+              <span class="job-detail-label">Uploaded</span>
+              <span class="job-detail-value">{{ job.uploaded_at }}</span>
+            </div>
+            <div class="job-detail-item">
+              <span class="job-detail-label">Expires</span>
+              <span class="job-detail-value">{{ job.expires_at }}</span>
+            </div>
+          </div>
+
+          <div class="job-actions">
+            {% if not job.paid %}
+              <a href="{{ url_for('payment', token=job.token) }}" class="btn btn-success">💳 Pay Now</a>
+            {% endif %}
+            {% if not job.printed %}
+              <a href="{{ url_for('regenerate_qr', token=job.token) }}" class="btn btn-primary" 
+                 onclick="openQRPopup('{{ url_for('regenerate_qr', token=job.token) }}'); return false;">📱 View QR</a>
+            {% endif %}
+            <a href="{{ url_for('preview', token=job.token) }}" class="btn btn-secondary" target="_blank">👁 Preview</a>
+            <a href="{{ url_for('download', token=job.token) }}" class="btn btn-secondary">⬇ Download</a>
+            {% if not job.printed %}
+              <form method="post" action="{{ url_for('delete_job', token=job.token) }}" style="display: inline;" onsubmit="return confirm('Are you sure you want to delete this job?');">
+                <button type="submit" class="btn btn-danger">🗑 Delete</button>
+              </form>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty-state">
+        <h3>📭 No print jobs yet</h3>
+        <p>Upload your first document to get started!</p>
+        <a href="{{ url_for('index') }}" class="btn btn-primary" style="margin-top: 12px;">Upload Document</a>
+      </div>
+    {% endif %}
   </div>
 
-  <table>
-    <thead>
-      <tr>
-        <th>ID</th>
-        <th>Token</th>
-        <th>File</th>
-        <th>Uploaded</th>
-        <th>Paid</th>
-        <th>Printed</th>
-        <th>Expires</th>
-        <th>Actions</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for job in jobs %}
-      <tr>
-        <td>{{ job.id }}</td>
-        <td><code>{{ job.token }}</code></td>
-        <td>{{ job.filename }}</td>
-        <td>{{ job.uploaded_at }}</td>
-        <td>{% if job.paid %}<span class="ok">Yes</span>{% else %}<span class="no">No</span>{% endif %}</td>
-        <td>{% if job.printed %}<span class="ok">Yes</span>{% else %}<span class="no">No</span>{% endif %}</td>
-        <td>{{ job.expires_at }}</td>
-        <td>
-          {% if not job.printed %}
-            <a href="{{ url_for('regenerate_qr', token=job.token) }}" class="btn-qr" target="_blank">Regenerate QR</a>
-          {% else %}
-            <span>-</span>
-          {% endif %}
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+  <script>
+    function openQRPopup(url) {
+      // Open QR code in a centered popup window
+      const width = 600;
+      const height = 800;
+      const left = (screen.width - width) / 2;
+      const top = (screen.height - height) / 2;
+      
+      window.open(
+        url,
+        'QRCodePopup',
+        `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes,toolbar=no,menubar=no,location=no,status=no`
+      );
+    }
+  </script>
 </body>
 </html>

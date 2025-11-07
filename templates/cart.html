@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shopping Cart - QR Print System</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <style>
+        .cart-container {
+            max-width: 1200px;
+            margin: 20px auto;
+            padding: 20px;
+        }
+        
+        .cart-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 8px;
+        }
+        
+        .cart-summary {
+            display: flex;
+            gap: 30px;
+            font-size: 1.1em;
+        }
+        
+        .summary-item {
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .summary-label {
+            font-size: 0.9em;
+            color: #666;
+        }
+        
+        .summary-value {
+            font-weight: bold;
+            color: #333;
+        }
+        
+        .cart-empty {
+            text-align: center;
+            padding: 60px 20px;
+        }
+        
+        .cart-empty-icon {
+            font-size: 4em;
+            margin-bottom: 20px;
+        }
+        
+        .cart-items {
+            display: grid;
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        
+        .cart-item {
+            display: grid;
+            grid-template-columns: auto 1fr auto auto;
+            gap: 20px;
+            padding: 20px;
+            background: white;
+            border: 2px solid #e0e0e0;
+            border-radius: 12px;
+            align-items: start;
+            transition: all 0.3s ease;
+        }
+        
+        .cart-item:hover {
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            border-color: #007bff;
+        }
+        
+        .item-icon {
+            font-size: 3em;
+            width: 80px;
+            height: 80px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-radius: 10px;
+        }
+        
+        .item-details {
+            flex: 1;
+        }
+        
+        .item-name {
+            font-size: 1.2em;
+            font-weight: bold;
+            margin-bottom: 10px;
+            color: #333;
+            word-break: break-word;
+        }
+        
+        .item-info {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+        
+        .info-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.9em;
+            color: #666;
+        }
+        
+        .info-icon {
+            font-size: 1.2em;
+        }
+        
+        .item-settings {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 8px;
+        }
+        
+        .setting-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        
+        .setting-label {
+            font-size: 0.85em;
+            font-weight: 600;
+            color: #555;
+        }
+        
+        .setting-control select,
+        .setting-control input {
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 0.9em;
+        }
+        
+        .setting-checkbox {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .item-price {
+            text-align: right;
+            padding: 10px;
+        }
+        
+        .price-label {
+            font-size: 0.85em;
+            color: #666;
+            margin-bottom: 5px;
+        }
+        
+        .price-value {
+            font-size: 1.8em;
+            font-weight: bold;
+            color: #28a745;
+        }
+        
+        .item-actions {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.9em;
+            font-weight: 600;
+            text-decoration: none;
+            text-align: center;
+            transition: all 0.3s ease;
+            display: inline-block;
+        }
+        
+        .btn-preview {
+            background: #17a2b8;
+            color: white;
+        }
+        
+        .btn-preview:hover {
+            background: #138496;
+        }
+        
+        .btn-preview-all {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+            color: white;
+            padding: 15px 40px;
+            font-size: 1.2em;
+            margin: 20px 0;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .btn-preview-all:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(79, 172, 254, 0.4);
+        }
+        
+        /* Preview Panel Styles */
+        .preview-panel {
+            position: fixed;
+            top: 0;
+            right: -100%;
+            width: 85%;
+            max-width: 1400px;
+            height: 100%;
+            background: white;
+            box-shadow: -4px 0 20px rgba(0,0,0,0.3);
+            z-index: 10000;
+            transition: right 0.4s ease;
+            overflow-y: auto;
+        }
+        
+        .preview-panel.active {
+            right: 0;
+        }
+        
+        .preview-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.6);
+            z-index: 9999;
+            display: none;
+        }
+        
+        .preview-overlay.active {
+            display: block;
+        }
+        
+        .preview-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px 30px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        
+        .preview-close {
+            background: rgba(255,255,255,0.2);
+            border: none;
+            color: white;
+            padding: 12px 25px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 1.1em;
+            font-weight: bold;
+        }
+        
+        .preview-close:hover {
+            background: rgba(255,255,255,0.35);
+        }
+        
+        .preview-content {
+            padding: 30px;
+        }
+        
+        .preview-document {
+            margin-bottom: 50px;
+            border: 3px solid #e0e0e0;
+            border-radius: 12px;
+            overflow: hidden;
+            background: white;
+        }
+        
+        .preview-doc-header {
+            background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+            padding: 20px 25px;
+            border-bottom: 3px solid #dee2e6;
+        }
+        
+        .preview-doc-title {
+            font-size: 1.4em;
+            font-weight: bold;
+            color: #333;
+            margin-bottom: 10px;
+        }
+        
+        .preview-doc-info {
+            display: flex;
+            gap: 25px;
+            font-size: 1em;
+            color: #666;
+            flex-wrap: wrap;
+        }
+        
+        .preview-doc-body {
+            padding: 25px;
+            background: #fafafa;
+        }
+        
+        .preview-print-info {
+            background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%);
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            border: 2px solid #28a745;
+        }
+        
+        .preview-print-info h4 {
+            margin: 0 0 10px 0;
+            color: #155724;
+            font-size: 1.2em;
+        }
+        
+        .preview-print-details {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 10px;
+        }
+        
+        .preview-print-detail {
+            background: rgba(255,255,255,0.7);
+            padding: 10px;
+            border-radius: 6px;
+        }
+        
+        .preview-print-detail strong {
+            color: #0066cc;
+            display: block;
+            margin-bottom: 5px;
+        }
+        
+        .preview-pages-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+            gap: 20px;
+        }
+        
+        .preview-page {
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            overflow: hidden;
+            background: white;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        
+        .preview-page:hover {
+            transform: scale(1.08);
+            box-shadow: 0 6px 16px rgba(0,0,0,0.2);
+            border-color: #667eea;
+        }
+        
+        .preview-page-content {
+            width: 100%;
+            height: 220px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #f8f9fa;
+            overflow: hidden;
+        }
+        
+        .preview-page-content img,
+        .preview-page-content embed,
+        .preview-page-content iframe {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+        
+        .preview-page-label {
+            padding: 10px;
+            text-align: center;
+            background: #343a40;
+            color: white;
+            font-size: 0.9em;
+            font-weight: 600;
+        }
+        
+        .btn-update {
+            background: #ffc107;
+            color: #333;
+        }
+        
+        .btn-update:hover {
+            background: #e0a800;
+        }
+        
+        .btn-remove {
+            background: #dc3545;
+            color: white;
+        }
+        
+        .btn-remove:hover {
+            background: #c82333;
+        }
+        
+        .cart-footer {
+            position: sticky;
+            bottom: 0;
+            background: white;
+            padding: 20px;
+            border-top: 2px solid #e0e0e0;
+            box-shadow: 0 -2px 10px rgba(0,0,0,0.1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 20px;
+        }
+        
+        .footer-summary {
+            display: flex;
+            gap: 40px;
+        }
+        
+        .footer-summary-item {
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .footer-label {
+            font-size: 0.9em;
+            color: #666;
+        }
+        
+        .footer-value {
+            font-size: 1.3em;
+            font-weight: bold;
+            color: #333;
+        }
+        
+        .footer-total {
+            font-size: 1.8em !important;
+            color: #28a745 !important;
+        }
+        
+        .footer-actions {
+            display: flex;
+            gap: 15px;
+        }
+        
+        .btn-large {
+            padding: 15px 40px;
+            font-size: 1.1em;
+        }
+        
+        .btn-checkout {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        
+        .btn-checkout:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+        
+        .btn-clear {
+            background: #6c757d;
+            color: white;
+        }
+        
+        .btn-clear:hover {
+            background: #5a6268;
+        }
+        
+        .btn-continue {
+            background: #28a745;
+            color: white;
+        }
+        
+        .btn-continue:hover {
+            background: #218838;
+        }
+        
+        @media (max-width: 768px) {
+            .cart-item {
+                grid-template-columns: 1fr;
+            }
+            
+            .item-icon {
+                width: 60px;
+                height: 60px;
+                font-size: 2em;
+            }
+            
+            .item-settings {
+                grid-template-columns: 1fr;
+            }
+            
+            .cart-footer {
+                flex-direction: column;
+            }
+            
+            .footer-actions {
+                width: 100%;
+                flex-direction: column;
+            }
+            
+            .btn-large {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="cart-container">
+        <div class="cart-header">
+            <h1>🛒 Shopping Cart</h1>
+            <div class="cart-summary">
+                <div class="summary-item">
+                    <span class="summary-label">Documents</span>
+                    <span class="summary-value">{{ total_docs }}</span>
+                </div>
+                <div class="summary-item">
+                    <span class="summary-label">Total Pages</span>
+                    <span class="summary-value">{{ total_pages }}</span>
+                </div>
+                <div class="summary-item">
+                    <span class="summary-label">Total Amount</span>
+                    <span class="summary-value">₹{{ "%.2f"|format(total_amount) }}</span>
+                </div>
+            </div>
+        </div>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        {% if cart|length == 0 %}
+            <div class="cart-empty">
+                <div class="cart-empty-icon">🛒</div>
+                <h2>Your cart is empty</h2>
+                <p>Add some documents to get started!</p>
+                <a href="{{ url_for('index') }}" class="btn btn-continue btn-large">Add Documents</a>
+            </div>
+        {% else %}
+            <div class="cart-items">
+                {% for item in cart %}
+                <div class="cart-item">
+                    <div class="item-icon">
+                        {% if item.filename.endswith('.pdf') %}
+                            📄
+                        {% elif item.filename.lower().endswith(('.jpg', '.jpeg', '.png', '.gif')) %}
+                            🖼️
+                        {% elif item.filename.lower().endswith(('.doc', '.docx')) %}
+                            📝
+                        {% elif item.filename.lower().endswith(('.xls', '.xlsx')) %}
+                            📊
+                        {% elif item.filename.lower().endswith(('.ppt', '.pptx')) %}
+                            📊
+                        {% else %}
+                            📎
+                        {% endif %}
+                    </div>
+                    
+                    <div class="item-details">
+                        <div class="item-name">{{ item.filename }}</div>
+                        
+                        <div class="item-info">
+                            <div class="info-item">
+                                <span class="info-icon">📄</span>
+                                <span>{{ item.num_pages }} page(s)</span>
+                            </div>
+                            <div class="info-item">
+                                <span class="info-icon">💾</span>
+                                <span>{{ "%.2f"|format(item.file_size / 1024 / 1024) }} MB</span>
+                            </div>
+                            <div class="info-item">
+                                <span class="info-icon">{{ '🎨' if item.color_mode == 'color' else '⚫' }}</span>
+                                <span>{{ 'Color' if item.color_mode == 'color' else 'B&W' }}</span>
+                            </div>
+                            <div class="info-item">
+                                <span class="info-icon">📋</span>
+                                <span>{{ 'Double-sided' if item.double_sided else 'Single-sided' }}</span>
+                            </div>
+                        </div>
+                        
+                        <form method="POST" action="{{ url_for('update_cart_item', temp_token=item.temp_token) }}">
+                            <div class="item-settings">
+                                <div class="setting-group">
+                                    <label class="setting-label">Color Mode</label>
+                                    <div class="setting-control">
+                                        <select name="color_mode">
+                                            <option value="bw" {% if item.color_mode == 'bw' %}selected{% endif %}>
+                                                Black & White (₹2/page)
+                                            </option>
+                                            <option value="color" {% if item.color_mode == 'color' %}selected{% endif %}>
+                                                Color (₹5/page)
+                                            </option>
+                                        </select>
+                                    </div>
+                                </div>
+                                
+                                <div class="setting-group">
+                                    <label class="setting-label">Number of Copies</label>
+                                    <div class="setting-control">
+                                        <input type="number" name="copies" value="{{ item.copies }}" 
+                                               min="1" max="100" required>
+                                    </div>
+                                </div>
+                                
+                                <div class="setting-group">
+                                    <label class="setting-label">Page Range</label>
+                                    <div class="setting-control">
+                                        <input type="text" name="page_range" 
+                                               value="{{ item.page_range }}" 
+                                               placeholder="all or 1-5,8,10-12">
+                                    </div>
+                                </div>
+                                
+                                <div class="setting-group">
+                                    <div class="setting-checkbox">
+                                        <input type="checkbox" name="double_sided" id="ds_{{ item.temp_token }}"
+                                               {% if item.double_sided %}checked{% endif %}>
+                                        <label for="ds_{{ item.temp_token }}">
+                                            Double-sided (20% off)
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="item-actions" style="margin-top: 10px;">
+                                <button type="submit" class="btn btn-update">💾 Update Settings</button>
+                            </div>
+                        </form>
+                    </div>
+                    
+                    <div class="item-price">
+                        <div class="price-label">Price</div>
+                        <div class="price-value">₹{{ "%.2f"|format(item.amount) }}</div>
+                    </div>
+                    
+                    <div class="item-actions">
+                        <a href="{{ url_for('preview_cart_item', temp_token=item.temp_token) }}" 
+                           class="btn btn-preview" target="_blank">
+                            👁️ Preview
+                        </a>
+                        <form method="POST" action="{{ url_for('remove_from_cart', temp_token=item.temp_token) }}"
+                              onsubmit="return confirm('Remove this item from cart?');">
+                            <button type="submit" class="btn btn-remove">🗑️ Remove</button>
+                        </form>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            
+            <!-- Preview All Button -->
+            <div style="text-align: center; margin: 30px 0;">
+                <button onclick="openPreviewPanel()" class="btn-preview-all">
+                    👁️ Preview All Documents with Pages
+                </button>
+            </div>
+
+            <div class="cart-footer">
+                <div class="footer-summary">
+                    <div class="footer-summary-item">
+                        <span class="footer-label">Total Documents</span>
+                        <span class="footer-value">{{ total_docs }}</span>
+                    </div>
+                    <div class="footer-summary-item">
+                        <span class="footer-label">Total Pages</span>
+                        <span class="footer-value">{{ total_pages }}</span>
+                    </div>
+                    <div class="footer-summary-item">
+                        <span class="footer-label">Grand Total</span>
+                        <span class="footer-value footer-total">₹{{ "%.2f"|format(total_amount) }}</span>
+                    </div>
+                </div>
+                
+                <div class="footer-actions">
+                    <a href="{{ url_for('index') }}" class="btn btn-continue btn-large">
+                        ➕ Add More Documents
+                    </a>
+                    <form method="POST" action="{{ url_for('clear_cart') }}" style="display: inline;"
+                          onsubmit="return confirm('Clear entire cart?');">
+                        <button type="submit" class="btn btn-clear btn-large">🗑️ Clear Cart</button>
+                    </form>
+                    <form method="POST" action="{{ url_for('checkout') }}" style="display: inline;">
+                        <button type="submit" class="btn btn-checkout btn-large">
+                            💳 Checkout - Single Payment for All
+                        </button>
+                    </form>
+                </div>
+            </div>
+        {% endif %}
+    </div>
+    
+    <!-- Preview Overlay -->
+    <div class="preview-overlay" id="previewOverlay" onclick="closePreviewPanel()"></div>
+    
+    <!-- Preview Panel -->
+    <div class="preview-panel" id="previewPanel">
+        <div class="preview-header">
+            <h2 style="margin: 0;">📄 Document Preview - All Pages</h2>
+            <button class="preview-close" onclick="closePreviewPanel()">✖ Close</button>
+        </div>
+        <div class="preview-content" id="previewContent">
+            <!-- Preview content will be loaded here -->
+        </div>
+    </div>
+    
+    <script>
+        function openPreviewPanel() {
+            const overlay = document.getElementById('previewOverlay');
+            const panel = document.getElementById('previewPanel');
+            const content = document.getElementById('previewContent');
+            
+            // Build preview content
+            content.innerHTML = '<div style="text-align: center; padding: 40px;"><h3>Loading previews...</h3></div>';
+            
+            overlay.classList.add('active');
+            panel.classList.add('active');
+            
+            try {
+                // Generate preview content
+                const cartItems = {{ cart | tojson | safe }};
+                
+                if (!cartItems || cartItems.length === 0) {
+                    content.innerHTML = '<div style="text-align: center; padding: 40px;"><h3>No items in cart</h3></div>';
+                    return;
+                }
+                
+                let html = '';
+            
+                cartItems.forEach((item, index) => {
+                const fileName = item.filename;
+                const numPages = item.num_pages;
+                const copies = item.copies;
+                const colorMode = item.color_mode === 'color' ? 'Color' : 'Black & White';
+                const doubleSided = item.double_sided ? 'Yes' : 'No';
+                const pageRange = item.page_range;
+                const amount = item.amount.toFixed(2);
+                const fileExt = fileName.split('.').pop().toLowerCase();
+                
+                html += `
+                    <div class="preview-document">
+                        <div class="preview-doc-header">
+                            <div class="preview-doc-title">📄 ${fileName}</div>
+                            <div class="preview-doc-info">
+                                <span>📊 Pages: ${numPages}</span>
+                                <span>💾 ${(item.file_size / 1024).toFixed(2)} KB</span>
+                                <span>💰 ₹${amount}</span>
+                            </div>
+                        </div>
+                        <div class="preview-doc-body">
+                            <div class="preview-print-info">
+                                <h4>🖨️ Print Settings</h4>
+                                <div class="preview-print-details">
+                                    <div class="preview-print-detail">
+                                        <strong>Copies:</strong>
+                                        <span>${copies} ${copies > 1 ? 'copies' : 'copy'}</span>
+                                    </div>
+                                    <div class="preview-print-detail">
+                                        <strong>Color Mode:</strong>
+                                        <span>${colorMode}</span>
+                                    </div>
+                                    <div class="preview-print-detail">
+                                        <strong>Double-sided:</strong>
+                                        <span>${doubleSided}</span>
+                                    </div>
+                                    <div class="preview-print-detail">
+                                        <strong>Page Range:</strong>
+                                        <span>${pageRange === 'all' ? 'All Pages' : pageRange}</span>
+                                    </div>
+                                    <div class="preview-print-detail">
+                                        <strong>Total to Print:</strong>
+                                        <span style="color: #28a745; font-weight: bold; font-size: 1.1em;">
+                                            ${numPages} pages × ${copies} ${copies > 1 ? 'copies' : 'copy'} = ${numPages * copies} pages
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <h4 style="margin-top: 20px; margin-bottom: 15px; color: #333;">📋 Page Previews:</h4>
+                            <div class="preview-pages-container">
+                `;
+                
+                // Generate page previews
+                if (fileExt === 'pdf') {
+                    // For PDF, show page thumbnails
+                    for (let page = 1; page <= Math.min(numPages, 20); page++) {
+                        html += `
+                            <div class="preview-page">
+                                <div class="preview-page-content">
+                                    <iframe src="/serve_cart_file/${item.temp_token}#page=${page}" 
+                                            style="width: 100%; height: 100%; border: none; pointer-events: none;">
+                                    </iframe>
+                                </div>
+                                <div class="preview-page-label">Page ${page}</div>
+                            </div>
+                        `;
+                    }
+                    if (numPages > 20) {
+                        html += `<div style="grid-column: 1/-1; text-align: center; padding: 20px; color: #666;">
+                            ... and ${numPages - 20} more pages
+                        </div>`;
+                    }
+                } else if (['jpg', 'jpeg', 'png', 'gif', 'bmp'].includes(fileExt)) {
+                    // For images
+                    html += `
+                        <div class="preview-page">
+                            <div class="preview-page-content">
+                                <img src="/serve_cart_file/${item.temp_token}" alt="${fileName}">
+                            </div>
+                            <div class="preview-page-label">Image Preview</div>
+                        </div>
+                    `;
+                } else {
+                    // For other file types
+                    html += `
+                        <div class="preview-page">
+                            <div class="preview-page-content" style="padding: 20px; flex-direction: column;">
+                                <div style="font-size: 3em;">📄</div>
+                                <div style="margin-top: 10px;">${fileExt.toUpperCase()}</div>
+                            </div>
+                            <div class="preview-page-label">Document File</div>
+                        </div>
+                    `;
+                }
+                
+                html += `
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            content.innerHTML = html;
+            
+            } catch (error) {
+                console.error('Preview error:', error);
+                content.innerHTML = '<div style="text-align: center; padding: 40px;"><h3>Error loading preview</h3><p>' + error.message + '</p></div>';
+            }
+        }
+        
+        function closePreviewPanel() {
+            document.getElementById('previewOverlay').classList.remove('active');
+            document.getElementById('previewPanel').classList.remove('active');
+        }
+        
+        // Close on Escape key
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') {
+                closePreviewPanel();
+            }
+        });
+    </script>
+</body>
+</html>

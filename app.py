@@ -128,6 +128,63 @@ def mark_printed_db(token):
     conn.commit()
     conn.close()
 
+
+def get_page_count(filepath):
+    """Get the number of pages in a PDF file, or 1 for other files"""
+    ext = filepath.rsplit('.', 1)[1].lower() if '.' in filepath else ''
+    
+    if ext == 'pdf':
+        try:
+            from PyPDF2 import PdfReader
+            reader = PdfReader(filepath)
+            page_count = len(reader.pages)
+            return max(1, page_count)  # At least 1 page
+        except Exception as e:
+            app.logger.warning(f"Could not determine page count for {filepath}: {e}")
+            return 1  # Default to 1 page instead of 0
+    
+    # For images and other files, return 1
+    return 1
+
+
+def calculate_price(num_pages, color_mode='bw', double_sided=False, copies=1, page_range='all'):
+    """Calculate printing price based on settings"""
+    # Ensure at least 1 page
+    if num_pages <= 0:
+        num_pages = 1
+    
+    # Parse page range
+    actual_pages = num_pages
+    if page_range != 'all':
+        try:
+            # Parse ranges like "1-5,8,10-12"
+            pages = set()
+            for part in page_range.split(','):
+                if '-' in part:
+                    start, end = map(int, part.split('-'))
+                    pages.update(range(start, end + 1))
+                else:
+                    pages.add(int(part))
+            actual_pages = len([p for p in pages if p <= num_pages])
+        except:
+            actual_pages = num_pages
+    
+    # Base price per page
+    price_per_page = 5 if color_mode == 'color' else 2
+    
+    # Calculate base cost
+    base_cost = actual_pages * price_per_page
+    
+    # Apply double-sided discount (20% off)
+    if double_sided:
+        base_cost = base_cost * 0.8
+    
+    # Multiply by copies
+    total_cost = base_cost * copies
+    
+    return round(total_cost, 2)
+
+
 # ---------------------
 # Auth utilities
 # ---------------------
@@ -167,76 +224,92 @@ def login_required(admin_only=False):
 # ---------------------
 @app.route('/', methods=['GET', 'POST'])
 def index():
-    # POST: handle upload (requires logged-in user)
+    # POST: handle upload (add to cart)
     if request.method == 'POST':
         username = session.get('user')
         if not username:
             flash("Please log in to upload files.", "error")
             return redirect(url_for('user_login', next=request.path))
 
-        if 'file' not in request.files:
+        # Check for 'files' field (supports multiple files)
+        if 'files' not in request.files:
             flash("No file selected.", "error")
             return redirect(request.url)
 
-        uploaded_file = request.files['file']
-        if uploaded_file.filename == '':
+        uploaded_files = request.files.getlist('files')
+        if not uploaded_files or len(uploaded_files) == 0:
             flash("No file selected.", "error")
             return redirect(request.url)
 
-        if not allowed_file(uploaded_file.filename):
-            flash("Invalid file type. Allowed: " + ", ".join(sorted(ALLOWED_EXTENSIONS)), "error")
-            return redirect(request.url)
+        files_added = 0
+        for uploaded_file in uploaded_files:
+            if uploaded_file.filename == '':
+                continue
 
-        # prepare storage path
-        filename = secure_filename(uploaded_file.filename)
-        ts = int(time.time())
-        stored_name = f"{ts}_{secrets.token_hex(8)}_{filename}"
-        os.makedirs(UPLOAD_FOLDER, exist_ok=True)
-        path = os.path.join(UPLOAD_FOLDER, stored_name)
+            if not allowed_file(uploaded_file.filename):
+                flash(f"Invalid file type for {uploaded_file.filename}. Skipped.", "warning")
+                continue
 
-        try:
-            uploaded_file.save(path)
-            app.logger.info("Saved upload to %s by user %s", path, username)
-        except Exception as e:
-            app.logger.exception("Failed to save uploaded file")
-            flash("Server error saving file.", "error")
-            return redirect(request.url)
+            # prepare storage path with temp prefix
+            filename = secure_filename(uploaded_file.filename)
+            ts = int(time.time())
+            temp_token = secrets.token_hex(8)
+            stored_name = f"temp_{ts}_{temp_token}_{filename}"
+            os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+            path = os.path.join(UPLOAD_FOLDER, stored_name)
 
-        # create DB entry and attach owner
-        try:
-            token = create_job_entry(filename, path, owner=username)
-            app.logger.info("Created job token %s (owner=%s)", token, username)
-        except Exception as e:
-            app.logger.exception("Failed to create job record")
             try:
-                os.remove(path)
-            except Exception:
-                pass
-            flash("Server error creating job.", "error")
+                uploaded_file.save(path)
+                app.logger.info("Saved upload to %s by user %s", path, username)
+            except Exception as e:
+                app.logger.exception("Failed to save uploaded file")
+                flash(f"Server error saving {filename}.", "error")
+                continue
+
+            # Get page count
+            num_pages = get_page_count(path)
+            
+            # Get file size
+            file_size = os.path.getsize(path)
+            
+            # Calculate initial price (default settings: B&W, single-sided, 1 copy, all pages)
+            initial_price = calculate_price(num_pages, 'bw', False, 1, 'all')
+            
+            # Add to cart
+            cart = session.get('cart', [])
+            cart_item = {
+                'temp_token': temp_token,
+                'filename': filename,
+                'filepath': path,
+                'num_pages': num_pages,
+                'file_size': file_size,
+                'color_mode': 'bw',
+                'double_sided': False,
+                'copies': 1,
+                'page_range': 'all',
+                'amount': initial_price,
+                'uploaded_at': datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            }
+            cart.append(cart_item)
+            session['cart'] = cart
+            session.modified = True
+            files_added += 1
+        
+        if files_added > 0:
+            flash(f"Added {files_added} file(s) to cart!", "success")
+            return redirect(url_for('cart'))
+        else:
+            flash("No valid files were uploaded.", "error")
             return redirect(request.url)
-
-        # optional: mark paid automatically for testing
-        if SIMULATE_PAYMENT:
-            try:
-                mark_paid(token)
-            except Exception:
-                app.logger.exception("Failed to auto-mark paid")
-
-        # generate QR and return it (with token header for convenience)
-        qr = qrcode.QRCode(box_size=6, border=2)
-        qr.add_data(token)
-        qr.make(fit=True)
-        img = qr.make_image(fill_color="black", back_color="white")
-        buf = BytesIO()
-        img.save(buf, format='PNG')
-        buf.seek(0)
-        resp = send_file(buf, mimetype='image/png', as_attachment=False, download_name=f"{token}.png")
-        resp.headers['X-Job-Token'] = token
-        return resp
 
     # GET: render upload page and tell template if registration route exists
     registration_enabled = 'register' in app.view_functions
-    return render_template('index.html', registration_enabled=registration_enabled)
+    
+    # Get cart count for navigation
+    cart = session.get('cart', [])
+    cart_count = len(cart)
+    
+    return render_template('index.html', registration_enabled=registration_enabled, cart_count=cart_count)
 
 # In your app.py
 
@@ -411,7 +484,13 @@ def file_by_token(token):
         return jsonify({"error": "not_paid"}), 402
     if printed:
         return jsonify({"error": "already_printed"}), 409
-    return jsonify({"filepath": filepath})
+    
+    # Check if this is a batch job (multiple files separated by |||)
+    if filepath and '|||' in filepath:
+        filepaths = filepath.split('|||')
+        return jsonify({"filepath": filepath, "filepaths": filepaths, "is_batch": True})
+    else:
+        return jsonify({"filepath": filepath, "is_batch": False})
 
 @app.route('/mark_printed/<token>', methods=['POST'])
 def mark_printed(token):
@@ -443,26 +522,48 @@ def myjobs():
     conn = get_db_connection()
     cur = conn.cursor()
     cur.execute(
-        'SELECT id, token, filename, uploaded_at, paid, printed, expires_at FROM jobs WHERE owner_username=? ORDER BY uploaded_at DESC',
+        'SELECT * FROM jobs WHERE owner_username=? ORDER BY uploaded_at DESC',
         (username,)
     )
     rows = cur.fetchall()
     conn.close()
     formatted = []
     for r in rows:
-        formatted.append({
-            'id': r[0],
-            'token': r[1],
-            'filename': r[2],
-            'uploaded_at': datetime.fromtimestamp(r[3]).strftime("%Y-%m-%d %H:%M:%S"),
-            'paid': bool(r[4]),
-            'printed': bool(r[5]),
-            'expires_at': datetime.fromtimestamp(r[6]).strftime("%Y-%m-%d %H:%M:%S"),
-        })
-    return render_template('myjobs.html', jobs=formatted)
+        formatted.append(dict(r))
+    
+    # Get cart count for navigation
+    cart = session.get('cart', [])
+    cart_count = len(cart)
+    
+    return render_template('myjobs.html', jobs=formatted, cart_count=cart_count)
 @app.route('/regenerate_qr/<token>')
 @login_required()
 def regenerate_qr(token):
+    """Display QR code in a popup window with job details"""
+    username = session.get('user')
+    conn = get_db_connection()
+
+    # Check that the job exists and belongs to this user
+    job = conn.execute(
+        'SELECT * FROM jobs WHERE token = ?', (token,)
+    ).fetchone()
+    conn.close()
+
+    if not job or job['owner_username'] != username:
+        abort(404)
+
+    if job['printed']:
+        flash("This job has already been printed.", "error")
+        return redirect(url_for('myjobs'))
+
+    # Render the QR popup template with job details
+    return render_template('qr_popup.html', job=job)
+
+
+@app.route('/regenerate_qr_image/<token>')
+@login_required()
+def regenerate_qr_image(token):
+    """Generate and return QR code image"""
     username = session.get('user')
     conn = get_db_connection()
 
@@ -490,6 +591,420 @@ def regenerate_qr(token):
     buf.seek(0)
 
     return send_file(buf, mimetype='image/png')
+
+
+# ============ CART SYSTEM ROUTES ============
+
+@app.route('/cart')
+@login_required(admin_only=False)
+def cart():
+    """Display shopping cart"""
+    username = session.get('user')
+    cart_items = session.get('cart', [])
+    
+    total_docs = len(cart_items)
+    total_pages = sum(item['num_pages'] for item in cart_items)
+    total_amount = sum(item['amount'] for item in cart_items)
+    
+    return render_template('cart.html', 
+                         cart=cart_items,
+                         total_docs=total_docs,
+                         total_pages=total_pages,
+                         total_amount=total_amount,
+                         cart_count=total_docs)
+
+
+@app.route('/update_cart_item/<temp_token>', methods=['POST'])
+@login_required(admin_only=False)
+def update_cart_item(temp_token):
+    """Update cart item settings"""
+    cart = session.get('cart', [])
+    
+    # Find the item in cart
+    item_index = None
+    for i, item in enumerate(cart):
+        if item['temp_token'] == temp_token:
+            item_index = i
+            break
+    
+    if item_index is None:
+        flash('Item not found in cart', 'error')
+        return redirect(url_for('cart'))
+    
+    # Get updated settings from form
+    color_mode = request.form.get('color_mode', 'bw')
+    copies = int(request.form.get('copies', 1))
+    page_range = request.form.get('page_range', 'all')
+    double_sided = 'double_sided' in request.form
+    
+    # Recalculate price
+    num_pages = cart[item_index]['num_pages']
+    new_amount = calculate_price(num_pages, color_mode, double_sided, copies, page_range)
+    
+    # Update cart item
+    cart[item_index]['color_mode'] = color_mode
+    cart[item_index]['copies'] = copies
+    cart[item_index]['page_range'] = page_range
+    cart[item_index]['double_sided'] = double_sided
+    cart[item_index]['amount'] = new_amount
+    
+    session['cart'] = cart
+    session.modified = True
+    
+    flash('Cart item updated successfully', 'success')
+    return redirect(url_for('cart'))
+
+
+@app.route('/remove_from_cart/<temp_token>', methods=['POST'])
+@login_required(admin_only=False)
+def remove_from_cart(temp_token):
+    """Remove item from cart"""
+    cart = session.get('cart', [])
+    
+    # Find and remove the item
+    cart = [item for item in cart if item['temp_token'] != temp_token]
+    
+    # Delete the temp file
+    for file in os.listdir(UPLOAD_FOLDER):
+        if temp_token in file:
+            try:
+                os.remove(os.path.join(UPLOAD_FOLDER, file))
+            except:
+                pass
+    
+    session['cart'] = cart
+    session.modified = True
+    
+    flash('Item removed from cart', 'success')
+    return redirect(url_for('cart'))
+
+
+@app.route('/clear_cart', methods=['POST'])
+@login_required(admin_only=False)
+def clear_cart():
+    """Clear entire cart"""
+    cart = session.get('cart', [])
+    
+    # Delete all temp files
+    for item in cart:
+        try:
+            os.remove(item['filepath'])
+        except:
+            pass
+    
+    session['cart'] = []
+    session.modified = True
+    
+    flash('Cart cleared', 'success')
+    return redirect(url_for('cart'))
+
+
+@app.route('/preview_cart_item/<temp_token>')
+@login_required(admin_only=False)
+def preview_cart_item(temp_token):
+    """Preview a cart item (PDF or image) - shows ALL pages for PDFs"""
+    cart = session.get('cart', [])
+    
+    # Find the item in cart
+    item = None
+    for cart_item in cart:
+        if cart_item['temp_token'] == temp_token:
+            item = cart_item
+            break
+    
+    if not item:
+        abort(404)
+    
+    filepath = item['filepath']
+    if not os.path.exists(filepath):
+        abort(404)
+    
+    # Get file extension
+    ext = item['filename'].rsplit('.', 1)[1].lower() if '.' in item['filename'] else ''
+    
+    # For PDF files, render the template that shows all pages
+    if ext == 'pdf':
+        return render_template('preview_cart_item.html', item=item, ext=ext)
+    
+    # For images, also use the template for consistent UI
+    elif ext in ['jpg', 'jpeg', 'png', 'gif', 'bmp']:
+        return render_template('preview_cart_item.html', item=item, ext=ext)
+    
+    # For other files, just send them directly
+    else:
+        return send_file(filepath)
+
+
+@app.route('/serve_cart_file/<temp_token>')
+@login_required(admin_only=False)
+def serve_cart_file(temp_token):
+    """Serve the actual file content for preview iframes"""
+    cart = session.get('cart', [])
+    
+    # Find the item in cart
+    item = None
+    for cart_item in cart:
+        if cart_item['temp_token'] == temp_token:
+            item = cart_item
+            break
+    
+    if not item:
+        abort(404)
+    
+    filepath = item['filepath']
+    if not os.path.exists(filepath):
+        abort(404)
+    
+    # Get file extension
+    ext = item['filename'].rsplit('.', 1)[1].lower() if '.' in item['filename'] else ''
+    
+    # Serve PDF files
+    if ext == 'pdf':
+        return send_file(filepath, mimetype='application/pdf')
+    
+    # Serve image files
+    elif ext in ['jpg', 'jpeg']:
+        return send_file(filepath, mimetype='image/jpeg')
+    elif ext == 'png':
+        return send_file(filepath, mimetype='image/png')
+    elif ext == 'gif':
+        return send_file(filepath, mimetype='image/gif')
+    
+    # Serve other files
+    else:
+        return send_file(filepath)
+
+
+@app.route('/checkout', methods=['POST'])
+@login_required(admin_only=False)
+def checkout():
+    """Process cart checkout - creates batch job with single payment"""
+    username = session.get('user')
+    cart = session.get('cart', [])
+    
+    if not cart:
+        flash('Cart is empty', 'error')
+        return redirect(url_for('cart'))
+    
+    # Generate single batch token for all files
+    batch_token = secrets.token_hex(8)
+    
+    # Calculate totals
+    total_pages = sum(item['num_pages'] for item in cart)
+    total_amount = sum(item['amount'] for item in cart)
+    
+    # Store batch details in session for payment page
+    session['batch_details'] = {
+        'token': batch_token,
+        'files': cart.copy(),
+        'total_pages': total_pages,
+        'total_amount': total_amount
+    }
+    
+    # Rename all temp files to use batch token
+    for item in cart:
+        old_path = item['filepath']
+        filename = item['filename']
+        new_filename = f"{batch_token}_{filename}"
+        new_path = os.path.join(UPLOAD_FOLDER, new_filename)
+        
+        try:
+            os.rename(old_path, new_path)
+            item['filepath'] = new_path
+            item['batch_token'] = batch_token
+        except Exception as e:
+            app.logger.error(f"Error renaming file: {e}")
+    
+    # Clear the cart
+    session['cart'] = []
+    session.modified = True
+    
+    # Redirect to payment page
+    return redirect(url_for('payment', token=batch_token))
+
+
+@app.route('/payment/<token>', methods=['GET', 'POST'])
+@login_required(admin_only=False)
+def payment(token):
+    """Payment page for single job or batch"""
+    username = session.get('user')
+    
+    # Check if this is a batch payment from session
+    batch_details = session.get('batch_details')
+    if batch_details and batch_details.get('token') == token:
+        # This is a batch checkout
+        if request.method == 'POST':
+            # Process batch payment
+            payment_method = request.form.get('payment_method', 'cash')
+            
+            conn = get_db_connection()
+            cur = conn.cursor()
+            
+            # Create a single database entry for the batch
+            now = int(time.time())
+            expires = now + (7 * 24 * 3600)  # 7 days
+            
+            # Combine all filenames and filepaths
+            all_filenames = ' | '.join([f['filename'] for f in batch_details['files']])
+            all_filepaths = '|||'.join([f['filepath'] for f in batch_details['files']])  # Use ||| separator
+            
+            cur.execute('''INSERT INTO jobs 
+                (token, filename, filepath, owner_username, uploaded_at, paid, printed, 
+                 num_pages, color_mode, double_sided, copies, page_range, amount, expires_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+                (token, all_filenames, all_filepaths, username, now, 1, 0,
+                 batch_details['total_pages'], 'mixed', 0, 1, 'all', 
+                 batch_details['total_amount'], expires))
+            
+            conn.commit()
+            conn.close()
+            
+            # Generate QR code
+            qr_path = os.path.join('qrcodes', f"{token}.png")
+            qr = qrcode.QRCode(box_size=6, border=2)
+            qr.add_data(token)
+            qr.make(fit=True)
+            img = qr.make_image(fill_color="black", back_color="white")
+            img.save(qr_path)
+            
+            # Clear batch details from session
+            session.pop('batch_details', None)
+            session.modified = True
+            
+            flash(f'Payment successful! Your batch order token: {token}', 'success')
+            return redirect(url_for('myjobs'))
+        
+        # GET request - show payment page
+        job = {
+            'token': token,
+            'filename': f"Batch Order ({len(batch_details['files'])} files)",
+            'num_pages': batch_details['total_pages'],
+            'amount': batch_details['total_amount'],
+            'uploaded_at': datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            'color_mode': 'mixed',
+            'double_sided': False,
+            'copies': 1,
+            'page_range': 'all'
+        }
+        return render_template('payment.html', job=job)
+    
+    # Not a batch - check for existing job in database
+    conn = get_db_connection()
+    job = conn.execute('SELECT * FROM jobs WHERE token = ?', (token,)).fetchone()
+    conn.close()
+    
+    if not job or job['owner_username'] != username:
+        abort(404)
+    
+    if job['paid']:
+        flash('This job has already been paid for.', 'info')
+        return redirect(url_for('myjobs'))
+    
+    if request.method == 'POST':
+        # Process payment
+        payment_method = request.form.get('payment_method', 'cash')
+        
+        conn = get_db_connection()
+        conn.execute('UPDATE jobs SET paid = 1 WHERE token = ?', (token,))
+        conn.commit()
+        conn.close()
+        
+        flash(f'Payment successful! Token: {token}', 'success')
+        return redirect(url_for('myjobs'))
+    
+    return render_template('payment.html', job=job)
+
+
+@app.route('/preview/<token>')
+@login_required(admin_only=False)
+def preview(token):
+    """Preview a job file"""
+    username = session.get('user')
+    conn = get_db_connection()
+    job = conn.execute('SELECT * FROM jobs WHERE token = ?', (token,)).fetchone()
+    conn.close()
+    
+    if not job or job['owner_username'] != username:
+        abort(404)
+    
+    # Find the file
+    filename = job['filename']
+    filepath = os.path.join(UPLOAD_FOLDER, f"{token}_{filename}")
+    
+    # If batch job, try to find first file
+    if ' | ' in filename:
+        first_file = filename.split(' | ')[0]
+        filepath = os.path.join(UPLOAD_FOLDER, f"{token}_{first_file}")
+    
+    if not os.path.exists(filepath):
+        # Try without token prefix
+        filepath = os.path.join(UPLOAD_FOLDER, filename)
+        if not os.path.exists(filepath):
+            abort(404)
+    
+    return send_file(filepath)
+
+
+@app.route('/download/<token>')
+@login_required(admin_only=False)
+def download(token):
+    """Download a job file"""
+    username = session.get('user')
+    conn = get_db_connection()
+    job = conn.execute('SELECT * FROM jobs WHERE token = ?', (token,)).fetchone()
+    conn.close()
+    
+    if not job or job['owner_username'] != username:
+        abort(404)
+    
+    # Find the file
+    filename = job['filename']
+    filepath = os.path.join(UPLOAD_FOLDER, f"{token}_{filename}")
+    
+    if not os.path.exists(filepath):
+        filepath = os.path.join(UPLOAD_FOLDER, filename)
+        if not os.path.exists(filepath):
+            abort(404)
+    
+    return send_file(filepath, as_attachment=True, download_name=filename)
+
+
+@app.route('/delete_job/<token>', methods=['POST'])
+@login_required(admin_only=False)
+def delete_job(token):
+    """Delete a job"""
+    username = session.get('user')
+    conn = get_db_connection()
+    job = conn.execute('SELECT * FROM jobs WHERE token = ?', (token,)).fetchone()
+    
+    if not job or job['owner_username'] != username:
+        conn.close()
+        abort(404)
+    
+    if job['printed']:
+        conn.close()
+        flash('Cannot delete a job that has been printed.', 'error')
+        return redirect(url_for('myjobs'))
+    
+    # Delete from database
+    conn.execute('DELETE FROM jobs WHERE token = ?', (token,))
+    conn.commit()
+    conn.close()
+    
+    # Delete files
+    filename = job['filename']
+    filepath = os.path.join(UPLOAD_FOLDER, f"{token}_{filename}")
+    if os.path.exists(filepath):
+        os.remove(filepath)
+    
+    # Delete QR code
+    qr_path = os.path.join('qrcodes', f"{token}.png")
+    if os.path.exists(qr_path):
+        os.remove(qr_path)
+    
+    flash('Job deleted successfully', 'success')
+    return redirect(url_for('myjobs'))
+
 
 # Registration route for new users
 

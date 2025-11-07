@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Preview — SmartQRPrint</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    .preview-container {
+      max-width: 900px;
+      margin: 40px auto;
+      padding: 20px;
+    }
+    .preview-card {
+      background: #fff;
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.1);
+    }
+    .preview-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+      padding-bottom: 16px;
+      border-bottom: 2px solid #e5e7eb;
+    }
+    .preview-content {
+      min-height: 400px;
+      background: #f9fafb;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: auto;
+    }
+    .preview-content img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 4px;
+    }
+    .preview-content iframe {
+      width: 100%;
+      height: 600px;
+      border: none;
+      border-radius: 4px;
+    }
+    .file-info {
+      background: #eff6ff;
+      padding: 12px;
+      border-radius: 6px;
+      margin-top: 16px;
+      font-size: 0.9rem;
+    }
+    .btn {
+      padding: 10px 16px;
+      background: #3b82f6;
+      color: #fff;
+      text-decoration: none;
+      border-radius: 6px;
+      font-weight: 600;
+      display: inline-block;
+    }
+    .btn:hover {
+      background: #2563eb;
+    }
+  </style>
+</head>
+<body>
+  <div class="preview-container">
+    <div class="preview-card">
+      <div class="preview-header">
+        <div>
+          <h1 style="margin: 0;">Document Preview</h1>
+          <p style="margin: 4px 0 0; color: #6b7380;">{{ job.filename }}</p>
+        </div>
+        <div>
+          <a href="{{ url_for('download', token=job.token) }}" class="btn">Download</a>
+        </div>
+      </div>
+
+      <div class="preview-content">
+        {% if ext in ['jpg', 'jpeg', 'png', 'gif', 'bmp'] %}
+          <img src="{{ url_for('preview', token=job.token) }}" alt="Document preview">
+        {% elif ext == 'pdf' %}
+          <iframe src="{{ url_for('preview', token=job.token) }}#toolbar=0"></iframe>
+        {% else %}
+          <div style="text-align: center; padding: 40px;">
+            <h2>Preview not available</h2>
+            <p>File type: .{{ ext }}</p>
+            <p>Preview is only available for images and PDFs.</p>
+            <a href="{{ url_for('download', token=job.token) }}" class="btn">Download File</a>
+          </div>
+        {% endif %}
+      </div>
+
+      <div class="file-info">
+        <strong>File Information:</strong><br>
+        Type: {{ ext.upper() }} | 
+        Pages: {{ job.num_pages }} | 
+        Color: {{ 'Color' if job.color_mode == 'color' else 'B&W' }} | 
+        Copies: {{ job.copies }} | 
+        Double-Sided: {{ 'Yes' if job.double_sided else 'No' }}
+      </div>
+
+      <div style="text-align: center; margin-top: 20px;">
+        <a href="{{ url_for('myjobs') }}" style="color: #3b82f6;">← Back to My Jobs</a>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
